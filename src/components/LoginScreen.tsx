@@ -93,7 +93,7 @@ export default function LoginScreen({ onLoginSuccess, theme, isRecoveryMode = fa
         err.message.toLowerCase().includes('failed to fetch') ||
         err.message.toLowerCase().includes('network')
       )) {
-        errMsg = 'Gagal terhubung ke database Supabase (Failed to fetch). Pastikan koneksi internet aktif, atau gunakan tombol "Masuk Mode Offline (Demo)" di bawah ini.';
+        errMsg = 'Gagal terhubung ke server. Periksa koneksi internet Anda dan coba lagi.';
       }
       setError(errMsg);
     } finally {
