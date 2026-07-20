@@ -701,41 +701,40 @@ export async function saveSettings(settings: StoreSettings): Promise<void> {
     }
   }
 
-  // 2. Sync with Supabase
+  // 2. Sync with Supabase (queue on failure)
   const userId = await getSupabaseUserId();
+  const settingsPayload: any = {
+    user_id: userId,
+    store_name: settings.storeName,
+    logo_url: settings.logoUrl || null,
+    address: settings.address,
+    phone: settings.phone,
+    cashier_name: settings.cashierName,
+    currency: settings.currency,
+    theme: settings.theme,
+    pin: settings.pin,
+    receipt_footer: settings.receiptFooter,
+    payment_recipients: settings.paymentRecipients || [],
+    tax_percent: settings.taxPercent ?? 10,
+  };
   if (userId) {
     try {
-      const payload: any = {
-        user_id: userId,
-        store_name: settings.storeName,
-        logo_url: settings.logoUrl || null,
-        address: settings.address,
-        phone: settings.phone,
-        cashier_name: settings.cashierName,
-        currency: settings.currency,
-        theme: settings.theme,
-        pin: settings.pin,
-        receipt_footer: settings.receiptFooter,
-        payment_recipients: settings.paymentRecipients || [],
-        tax_percent: settings.taxPercent ?? 10
-      };
-
-      const { error } = await supabase
-        .from('store_settings')
-        .upsert(payload, { onConflict: 'user_id' });
-
+      const { error } = await supabase.from('store_settings').upsert(settingsPayload, { onConflict: 'user_id' });
       if (error) {
-        console.warn('Failed to sync settings with Supabase (retrying without tax_percent):', error.message);
-        delete payload.tax_percent;
-        await supabase
-          .from('store_settings')
-          .upsert(payload, { onConflict: 'user_id' });
+        console.warn('Settings upsert failed, queued for retry:', error.message);
+        enqueueSync({ type: 'settings_upsert', payload: settingsPayload });
+      } else {
+        void flushSyncQueue();
       }
     } catch (err) {
-      console.warn('Failed to sync settings with Supabase:', err);
+      console.warn('Settings upsert threw, queued for retry:', err);
+      enqueueSync({ type: 'settings_upsert', payload: settingsPayload });
     }
+  } else {
+    enqueueSync({ type: 'settings_upsert', payload: settingsPayload });
   }
 }
+
 
 // RESET DATABASE
 export async function resetDatabase(): Promise<void> {
