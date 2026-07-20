@@ -1,24 +1,24 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { ClientOnly } from "@tanstack/react-router";
+import App from "@/App";
+import "@/kasirpro.css";
 
-// No head() here: the home route inherits title/description/og/twitter from
-// __root.tsx, and ships no og:image so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "KasirPro - Aplikasi Kasir Profesional" },
+      { name: "description", content: "Aplikasi kasir POS profesional untuk toko dan usaha kecil menengah." },
+      { property: "og:title", content: "KasirPro - Aplikasi Kasir Profesional" },
+      { property: "og:description", content: "Aplikasi kasir POS profesional untuk toko dan usaha kecil menengah." },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
 function Index() {
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
+    <ClientOnly fallback={<div style={{ minHeight: "100vh", background: "#001D39" }} />}>
+      <App />
+    </ClientOnly>
   );
 }
