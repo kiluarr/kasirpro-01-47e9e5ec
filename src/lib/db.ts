@@ -128,16 +128,139 @@ function getStore(storeName: string, mode: IDBTransactionMode = 'readonly'): Pro
   });
 }
 
-// Get logged-in user id helper
+// Get logged-in user id helper — uses getSession (reads local cache, safe offline)
 async function getSupabaseUserId(): Promise<string | null> {
   if (!isSupabaseConfigured) return null;
   try {
-    const { data: { user } } = await supabase.auth.getUser();
-    return user?.id || null;
+    const { data: { session } } = await supabase.auth.getSession();
+    return session?.user?.id || null;
   } catch {
     return null;
   }
 }
+
+// =========================
+// OFFLINE SYNC QUEUE
+// =========================
+// Every write that fails to reach Supabase (offline, network error, 5xx) is
+// pushed into localStorage. When the browser goes online — or on next login —
+// we replay the queue in order so data eventually reaches the server.
+
+type SyncOp =
+  | { type: 'product_upsert'; payload: any }
+  | { type: 'product_delete'; id: string }
+  | { type: 'transaction_upsert'; payload: any }
+  | { type: 'transaction_delete'; id: string }
+  | { type: 'expense_upsert'; payload: any }
+  | { type: 'expense_delete'; id: string }
+  | { type: 'settings_upsert'; payload: any };
+
+const SYNC_QUEUE_KEY = 'kasirpro_sync_queue';
+
+function readQueue(): SyncOp[] {
+  try {
+    const raw = localStorage.getItem(SYNC_QUEUE_KEY);
+    return raw ? (JSON.parse(raw) as SyncOp[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeQueue(queue: SyncOp[]): void {
+  try {
+    localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(queue));
+  } catch {
+    // storage full / private mode — drop silently
+  }
+}
+
+function enqueueSync(op: SyncOp): void {
+  const queue = readQueue();
+  // Dedupe: for settings_upsert keep only latest; for _upsert with same id replace
+  if (op.type === 'settings_upsert') {
+    const filtered = queue.filter((o) => o.type !== 'settings_upsert');
+    filtered.push(op);
+    writeQueue(filtered);
+    return;
+  }
+  if (op.type.endsWith('_upsert')) {
+    const id = (op as any).payload?.id;
+    const filtered = queue.filter(
+      (o) => !(o.type === op.type && (o as any).payload?.id === id),
+    );
+    filtered.push(op);
+    writeQueue(filtered);
+    return;
+  }
+  queue.push(op);
+  writeQueue(queue);
+}
+
+let flushing = false;
+
+export async function flushSyncQueue(): Promise<void> {
+  if (flushing) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  if (!isSupabaseConfigured) return;
+  const userId = await getSupabaseUserId();
+  if (!userId) return;
+
+  flushing = true;
+  try {
+    let queue = readQueue();
+    while (queue.length > 0) {
+      const op = queue[0];
+      try {
+        // Ensure the op belongs to the current user_id (if payload has user_id set)
+        if ((op as any).payload && (op as any).payload.user_id == null) {
+          (op as any).payload.user_id = userId;
+        }
+        let error: any = null;
+        if (op.type === 'product_upsert') {
+          ({ error } = await supabase.from('products').upsert(op.payload, { onConflict: 'id' }));
+        } else if (op.type === 'product_delete') {
+          ({ error } = await supabase.from('products').delete().eq('id', op.id).eq('user_id', userId));
+        } else if (op.type === 'transaction_upsert') {
+          ({ error } = await supabase.from('transactions').upsert(op.payload, { onConflict: 'id' }));
+        } else if (op.type === 'transaction_delete') {
+          ({ error } = await supabase.from('transactions').delete().eq('id', op.id).eq('user_id', userId));
+        } else if (op.type === 'expense_upsert') {
+          ({ error } = await supabase.from('expenses').upsert(op.payload, { onConflict: 'id' }));
+        } else if (op.type === 'expense_delete') {
+          ({ error } = await supabase.from('expenses').delete().eq('id', op.id).eq('user_id', userId));
+        } else if (op.type === 'settings_upsert') {
+          ({ error } = await supabase.from('store_settings').upsert(op.payload, { onConflict: 'user_id' }));
+        }
+        if (error) {
+          console.warn('Sync queue op failed, will retry later:', op.type, error.message);
+          break; // keep queue, retry on next online/login
+        }
+        // remove the successfully processed op
+        queue = readQueue();
+        queue.shift();
+        writeQueue(queue);
+      } catch (err) {
+        console.warn('Sync queue op threw, will retry later:', op.type, err);
+        break;
+      }
+    }
+  } finally {
+    flushing = false;
+  }
+}
+
+// Attach a single online listener so we retry automatically the moment the
+// browser regains connectivity.
+if (typeof window !== 'undefined') {
+  const w = window as any;
+  if (!w.__kasirpro_sync_listener_installed) {
+    w.__kasirpro_sync_listener_installed = true;
+    window.addEventListener('online', () => {
+      void flushSyncQueue();
+    });
+  }
+}
+
 
 // Helper to save all fetched items to local DB to update local cache
 async function saveAllToLocalStore(storeName: string, items: any[]): Promise<void> {
