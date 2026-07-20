@@ -59,16 +59,7 @@ export default function App() {
   // Monitor auth state changes
   useEffect(() => {
     if (!isSupabaseConfigured) {
-      const cached = localStorage.getItem('kasirpro_offline_user');
-      if (cached) {
-        try {
-          setCurrentUser(JSON.parse(cached));
-        } catch {
-          setCurrentUser(null);
-        }
-      } else {
-        setCurrentUser(null);
-      }
+      setCurrentUser(null);
       setAuthLoading(false);
       return;
     }
