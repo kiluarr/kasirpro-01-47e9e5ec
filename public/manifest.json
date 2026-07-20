@@ -1,0 +1,36 @@
+{
+  "name": "KasirPro Point of Sale",
+  "short_name": "KasirPro",
+  "description": "Aplikasi POS Kasir profesional offline-first dengan IndexedDB.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#001D39",
+  "theme_color": "#0A4174",
+  "icons": [
+    {
+      "src": "/kasirpro_icon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/kasirpro_icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/kasirpro_icon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/kasirpro_icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
