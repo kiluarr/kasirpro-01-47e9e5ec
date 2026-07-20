@@ -177,7 +177,7 @@ export async function getAllProducts(): Promise<Product[]> {
         .eq('user_id', userId);
 
       if (!error && data) {
-        const mappedProducts: Product[] = data.map(item => ({
+        const mappedProducts: Product[] = data.map((item: any) => ({
           id: item.id,
           name: item.name,
           sku: item.sku || '',
@@ -320,7 +320,7 @@ export async function getAllTransactions(): Promise<Transaction[]> {
         .eq('user_id', userId);
 
       if (!error && data) {
-        const mappedTxs: Transaction[] = data.map(item => ({
+        const mappedTxs: Transaction[] = data.map((item: any) => ({
           id: item.id,
           invoiceNumber: item.invoice_number ?? item.invoiceNumber,
           date: item.date,
@@ -649,7 +649,7 @@ export async function getAllExpenses(): Promise<Expense[]> {
         .eq('user_id', userId);
 
       if (!error && data) {
-        const mappedExpenses: Expense[] = data.map(item => ({
+        const mappedExpenses: Expense[] = data.map((item: any) => ({
           id: item.id,
           date: item.date,
           amount: Number(item.amount ?? 0),
