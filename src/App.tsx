@@ -98,9 +98,12 @@ export default function App() {
 
     async function initializePOS() {
       try {
+        // Flush any writes made while offline so server catches up first.
+        await flushSyncQueue();
+
         // Seed initial foods & drinks products if DB is empty
         await seedInitialProductsIfEmpty();
-        
+
         // Fetch loaded settings
         const currentSettings = await getSettings();
         setSettings(currentSettings);
