@@ -14,7 +14,186 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      expenses: {
+        Row: {
+          amount: number
+          category: string | null
+          created_at: string
+          date: string
+          id: string
+          notes: string | null
+          user_id: string
+        }
+        Insert: {
+          amount?: number
+          category?: string | null
+          created_at?: string
+          date?: string
+          id: string
+          notes?: string | null
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          category?: string | null
+          created_at?: string
+          date?: string
+          id?: string
+          notes?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      products: {
+        Row: {
+          barcode: string | null
+          category: string | null
+          cost_price: number
+          created_at: string
+          id: string
+          image_url: string | null
+          name: string
+          selling_price: number
+          sku: string | null
+          stock: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          barcode?: string | null
+          category?: string | null
+          cost_price?: number
+          created_at?: string
+          id: string
+          image_url?: string | null
+          name: string
+          selling_price?: number
+          sku?: string | null
+          stock?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          barcode?: string | null
+          category?: string | null
+          cost_price?: number
+          created_at?: string
+          id?: string
+          image_url?: string | null
+          name?: string
+          selling_price?: number
+          sku?: string | null
+          stock?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      store_settings: {
+        Row: {
+          address: string | null
+          cashier_name: string | null
+          currency: string | null
+          logo_url: string | null
+          payment_recipients: Json | null
+          phone: string | null
+          pin: string | null
+          receipt_footer: string | null
+          store_name: string
+          tax_percent: number | null
+          theme: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          address?: string | null
+          cashier_name?: string | null
+          currency?: string | null
+          logo_url?: string | null
+          payment_recipients?: Json | null
+          phone?: string | null
+          pin?: string | null
+          receipt_footer?: string | null
+          store_name?: string
+          tax_percent?: number | null
+          theme?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          address?: string | null
+          cashier_name?: string | null
+          currency?: string | null
+          logo_url?: string | null
+          payment_recipients?: Json | null
+          phone?: string | null
+          pin?: string | null
+          receipt_footer?: string | null
+          store_name?: string
+          tax_percent?: number | null
+          theme?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      transactions: {
+        Row: {
+          cashier_name: string
+          change_amount: number
+          created_at: string
+          date: string
+          discount: number
+          id: string
+          invoice_number: string
+          items: Json
+          notes: string | null
+          payment_amount: number
+          payment_method: string
+          payment_recipient: Json | null
+          subtotal: number
+          tax: number
+          total: number
+          user_id: string
+        }
+        Insert: {
+          cashier_name?: string
+          change_amount?: number
+          created_at?: string
+          date?: string
+          discount?: number
+          id: string
+          invoice_number: string
+          items?: Json
+          notes?: string | null
+          payment_amount?: number
+          payment_method?: string
+          payment_recipient?: Json | null
+          subtotal?: number
+          tax?: number
+          total?: number
+          user_id: string
+        }
+        Update: {
+          cashier_name?: string
+          change_amount?: number
+          created_at?: string
+          date?: string
+          discount?: number
+          id?: string
+          invoice_number?: string
+          items?: Json
+          notes?: string | null
+          payment_amount?: number
+          payment_method?: string
+          payment_recipient?: Json | null
+          subtotal?: number
+          tax?: number
+          total?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
