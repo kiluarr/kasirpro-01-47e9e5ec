@@ -404,22 +404,6 @@ export default function LoginScreen({ onLoginSuccess, theme, isRecoveryMode = fa
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                const offlineUser = { id: 'offline-user', email: 'demo@kasirpro.local', user_metadata: { full_name: 'Demo Kasir' } };
-                localStorage.setItem('kasirpro_offline_user', JSON.stringify(offlineUser));
-                onLoginSuccess(offlineUser);
-              }}
-              className={`w-full py-3 px-4 rounded-xl font-bold text-xs transition-all duration-150 active:scale-95 flex items-center justify-center gap-2 shadow-lg cursor-pointer mt-2.5 ${
-                isLight
-                  ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'
-                  : 'bg-slate-950 text-emerald-400 hover:bg-slate-900 border border-emerald-500/30'
-              }`}
-            >
-              <LogIn className="w-4 h-4" />
-              <span>MASUK MODE OFFLINE (DEMO)</span>
-            </button>
           </form>
         )}
 
