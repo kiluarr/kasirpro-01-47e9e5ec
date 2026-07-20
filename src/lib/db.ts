@@ -1,5 +1,6 @@
 import { Product, Transaction, StoreSettings, Expense } from '../types';
-import { supabase, isSupabaseConfigured } from './supabase';
+import { supabase as supabaseClient, isSupabaseConfigured } from './supabase';
+const supabase: any = supabaseClient;
 
 const DB_NAME = 'KasirProDB';
 const DB_VERSION = 2;
