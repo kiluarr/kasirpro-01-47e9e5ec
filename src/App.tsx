@@ -9,7 +9,7 @@ import {
   FolderOpen
 } from 'lucide-react';
 import { StoreSettings } from './types';
-import { getSettings, seedInitialProductsIfEmpty } from './lib/db';
+import { getSettings, seedInitialProductsIfEmpty, flushSyncQueue } from './lib/db';
 import BottomNav from './components/BottomNav';
 import BerandaView from './components/BerandaView';
 import KasirView from './components/KasirView';
@@ -59,16 +59,7 @@ export default function App() {
   // Monitor auth state changes
   useEffect(() => {
     if (!isSupabaseConfigured) {
-      const cached = localStorage.getItem('kasirpro_offline_user');
-      if (cached) {
-        try {
-          setCurrentUser(JSON.parse(cached));
-        } catch {
-          setCurrentUser(null);
-        }
-      } else {
-        setCurrentUser(null);
-      }
+      setCurrentUser(null);
       setAuthLoading(false);
       return;
     }
@@ -107,9 +98,12 @@ export default function App() {
 
     async function initializePOS() {
       try {
+        // Flush any writes made while offline so server catches up first.
+        await flushSyncQueue();
+
         // Seed initial foods & drinks products if DB is empty
         await seedInitialProductsIfEmpty();
-        
+
         // Fetch loaded settings
         const currentSettings = await getSettings();
         setSettings(currentSettings);

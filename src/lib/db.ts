@@ -128,16 +128,140 @@ function getStore(storeName: string, mode: IDBTransactionMode = 'readonly'): Pro
   });
 }
 
-// Get logged-in user id helper
+// Get logged-in user id helper — uses getSession (reads local cache, safe offline)
 async function getSupabaseUserId(): Promise<string | null> {
   if (!isSupabaseConfigured) return null;
   try {
-    const { data: { user } } = await supabase.auth.getUser();
-    return user?.id || null;
+    const { data: { session } } = await supabase.auth.getSession();
+    return session?.user?.id || null;
   } catch {
     return null;
   }
 }
+
+// =========================
+// OFFLINE SYNC QUEUE
+// =========================
+// Every write that fails to reach Supabase (offline, network error, 5xx) is
+// pushed into localStorage. When the browser goes online — or on next login —
+// we replay the queue in order so data eventually reaches the server.
+
+type SyncOp =
+  | { type: 'product_upsert'; payload: any }
+  | { type: 'product_delete'; id: string }
+  | { type: 'transaction_upsert'; payload: any }
+  | { type: 'transaction_delete'; id: string }
+  | { type: 'expense_upsert'; payload: any }
+  | { type: 'expense_delete'; id: string }
+  | { type: 'settings_upsert'; payload: any };
+
+const SYNC_QUEUE_KEY = 'kasirpro_sync_queue';
+
+function readQueue(): SyncOp[] {
+  try {
+    const raw = localStorage.getItem(SYNC_QUEUE_KEY);
+    return raw ? (JSON.parse(raw) as SyncOp[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeQueue(queue: SyncOp[]): void {
+  try {
+    localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(queue));
+  } catch {
+    // storage full / private mode — drop silently
+  }
+}
+
+function enqueueSync(op: SyncOp): void {
+  const queue = readQueue();
+  // Dedupe: for settings_upsert keep only latest; for _upsert with same id replace
+  if (op.type === 'settings_upsert') {
+    const filtered: SyncOp[] = queue.filter((o) => o.type !== 'settings_upsert');
+    filtered.push(op);
+    writeQueue(filtered);
+    return;
+  }
+  if (op.type.endsWith('_upsert')) {
+    const id = (op as any).payload?.id;
+    const filtered: SyncOp[] = queue.filter(
+      (o) => !(o.type === op.type && (o as any).payload?.id === id),
+    );
+    filtered.push(op);
+    writeQueue(filtered);
+    return;
+  }
+  queue.push(op);
+  writeQueue(queue);
+}
+
+
+let flushing = false;
+
+export async function flushSyncQueue(): Promise<void> {
+  if (flushing) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  if (!isSupabaseConfigured) return;
+  const userId = await getSupabaseUserId();
+  if (!userId) return;
+
+  flushing = true;
+  try {
+    let queue = readQueue();
+    while (queue.length > 0) {
+      const op = queue[0];
+      try {
+        // Ensure the op belongs to the current user_id (if payload has user_id set)
+        if ((op as any).payload && (op as any).payload.user_id == null) {
+          (op as any).payload.user_id = userId;
+        }
+        let error: any = null;
+        if (op.type === 'product_upsert') {
+          ({ error } = await supabase.from('products').upsert(op.payload, { onConflict: 'id' }));
+        } else if (op.type === 'product_delete') {
+          ({ error } = await supabase.from('products').delete().eq('id', op.id).eq('user_id', userId));
+        } else if (op.type === 'transaction_upsert') {
+          ({ error } = await supabase.from('transactions').upsert(op.payload, { onConflict: 'id' }));
+        } else if (op.type === 'transaction_delete') {
+          ({ error } = await supabase.from('transactions').delete().eq('id', op.id).eq('user_id', userId));
+        } else if (op.type === 'expense_upsert') {
+          ({ error } = await supabase.from('expenses').upsert(op.payload, { onConflict: 'id' }));
+        } else if (op.type === 'expense_delete') {
+          ({ error } = await supabase.from('expenses').delete().eq('id', op.id).eq('user_id', userId));
+        } else if (op.type === 'settings_upsert') {
+          ({ error } = await supabase.from('store_settings').upsert(op.payload, { onConflict: 'user_id' }));
+        }
+        if (error) {
+          console.warn('Sync queue op failed, will retry later:', op.type, error.message);
+          break; // keep queue, retry on next online/login
+        }
+        // remove the successfully processed op
+        queue = readQueue();
+        queue.shift();
+        writeQueue(queue);
+      } catch (err) {
+        console.warn('Sync queue op threw, will retry later:', op.type, err);
+        break;
+      }
+    }
+  } finally {
+    flushing = false;
+  }
+}
+
+// Attach a single online listener so we retry automatically the moment the
+// browser regains connectivity.
+if (typeof window !== 'undefined') {
+  const w = window as any;
+  if (!w.__kasirpro_sync_listener_installed) {
+    w.__kasirpro_sync_listener_installed = true;
+    window.addEventListener('online', () => {
+      void flushSyncQueue();
+    });
+  }
+}
+
 
 // Helper to save all fetched items to local DB to update local cache
 async function saveAllToLocalStore(storeName: string, items: any[]): Promise<void> {
@@ -243,31 +367,35 @@ export async function saveProduct(product: Product): Promise<void> {
     }
   }
 
-  // 2. Sync with Supabase
+  // 2. Sync with Supabase (queue on failure)
   const userId = await getSupabaseUserId();
+  const productPayload = {
+    id: product.id,
+    user_id: userId,
+    name: product.name,
+    sku: product.sku || '',
+    barcode: product.barcode || '',
+    category: product.category || '',
+    cost_price: product.costPrice || 0,
+    selling_price: product.sellingPrice || 0,
+    stock: product.stock || 0,
+    image_url: product.imageUrl || null,
+  };
   if (userId) {
     try {
-      const { error } = await supabase
-        .from('products')
-        .upsert({
-          id: product.id,
-          user_id: userId,
-          name: product.name,
-          sku: product.sku || '',
-          barcode: product.barcode || '',
-          category: product.category || '',
-          cost_price: product.costPrice || 0,
-          selling_price: product.sellingPrice || 0,
-          stock: product.stock || 0,
-          image_url: product.imageUrl || null
-        }, { onConflict: 'id' });
-
+      const { error } = await supabase.from('products').upsert(productPayload, { onConflict: 'id' });
       if (error) {
-        console.warn('Failed to sync product with Supabase:', error.message);
+        console.warn('Product upsert failed, queued for retry:', error.message);
+        enqueueSync({ type: 'product_upsert', payload: productPayload });
+      } else {
+        void flushSyncQueue();
       }
     } catch (err) {
-      console.warn('Failed to sync product with Supabase:', err);
+      console.warn('Product upsert threw, queued for retry:', err);
+      enqueueSync({ type: 'product_upsert', payload: productPayload });
     }
+  } else {
+    enqueueSync({ type: 'product_upsert', payload: productPayload });
   }
 }
 
@@ -290,24 +418,26 @@ export async function deleteProduct(id: string): Promise<void> {
     }
   }
 
-  // 2. Sync with Supabase
+  // 2. Sync with Supabase (queue on failure)
   const userId = await getSupabaseUserId();
   if (userId) {
     try {
-      const { error } = await supabase
-        .from('products')
-        .delete()
-        .eq('id', id)
-        .eq('user_id', userId);
-
+      const { error } = await supabase.from('products').delete().eq('id', id).eq('user_id', userId);
       if (error) {
-        console.warn('Failed to delete product from Supabase:', error.message);
+        console.warn('Product delete failed, queued for retry:', error.message);
+        enqueueSync({ type: 'product_delete', id });
+      } else {
+        void flushSyncQueue();
       }
     } catch (err) {
-      console.warn('Failed to delete product from Supabase:', err);
+      console.warn('Product delete threw, queued for retry:', err);
+      enqueueSync({ type: 'product_delete', id });
     }
+  } else {
+    enqueueSync({ type: 'product_delete', id });
   }
 }
+
 
 // TRANSACTIONS API
 export async function getAllTransactions(): Promise<Transaction[]> {
@@ -398,36 +528,40 @@ export async function saveTransaction(transaction: Transaction): Promise<void> {
     }
   }
 
-  // 2. Sync with Supabase
+  // 2. Sync with Supabase (queue on failure)
   const userId = await getSupabaseUserId();
+  const txPayload = {
+    id: transaction.id,
+    user_id: userId,
+    invoice_number: transaction.invoiceNumber,
+    date: transaction.date,
+    items: transaction.items,
+    subtotal: transaction.subtotal || 0,
+    discount: transaction.discount || 0,
+    tax: transaction.tax || 0,
+    total: transaction.total || 0,
+    payment_method: transaction.paymentMethod,
+    payment_amount: transaction.paymentAmount || 0,
+    change_amount: transaction.changeAmount || 0,
+    notes: transaction.notes || null,
+    cashier_name: transaction.cashierName,
+    payment_recipient: transaction.paymentRecipient || null,
+  };
   if (userId) {
     try {
-      const { error } = await supabase
-        .from('transactions')
-        .upsert({
-          id: transaction.id,
-          user_id: userId,
-          invoice_number: transaction.invoiceNumber,
-          date: transaction.date,
-          items: transaction.items,
-          subtotal: transaction.subtotal || 0,
-          discount: transaction.discount || 0,
-          tax: transaction.tax || 0,
-          total: transaction.total || 0,
-          payment_method: transaction.paymentMethod,
-          payment_amount: transaction.paymentAmount || 0,
-          change_amount: transaction.changeAmount || 0,
-          notes: transaction.notes || null,
-          cashier_name: transaction.cashierName,
-          payment_recipient: transaction.paymentRecipient || null
-        }, { onConflict: 'id' });
-
+      const { error } = await supabase.from('transactions').upsert(txPayload, { onConflict: 'id' });
       if (error) {
-        console.warn('Failed to sync transaction with Supabase:', error.message);
+        console.warn('Transaction upsert failed, queued for retry:', error.message);
+        enqueueSync({ type: 'transaction_upsert', payload: txPayload });
+      } else {
+        void flushSyncQueue();
       }
     } catch (err) {
-      console.warn('Failed to sync transaction with Supabase:', err);
+      console.warn('Transaction upsert threw, queued for retry:', err);
+      enqueueSync({ type: 'transaction_upsert', payload: txPayload });
     }
+  } else {
+    enqueueSync({ type: 'transaction_upsert', payload: txPayload });
   }
 }
 
@@ -450,24 +584,26 @@ export async function deleteTransaction(id: string): Promise<void> {
     }
   }
 
-  // 2. Sync with Supabase
+  // 2. Sync with Supabase (queue on failure)
   const userId = await getSupabaseUserId();
   if (userId) {
     try {
-      const { error } = await supabase
-        .from('transactions')
-        .delete()
-        .eq('id', id)
-        .eq('user_id', userId);
-
+      const { error } = await supabase.from('transactions').delete().eq('id', id).eq('user_id', userId);
       if (error) {
-        console.warn('Failed to delete transaction from Supabase:', error.message);
+        console.warn('Transaction delete failed, queued for retry:', error.message);
+        enqueueSync({ type: 'transaction_delete', id });
+      } else {
+        void flushSyncQueue();
       }
     } catch (err) {
-      console.warn('Failed to delete transaction from Supabase:', err);
+      console.warn('Transaction delete threw, queued for retry:', err);
+      enqueueSync({ type: 'transaction_delete', id });
     }
+  } else {
+    enqueueSync({ type: 'transaction_delete', id });
   }
 }
+
 
 // SETTINGS API
 const DEFAULT_SETTINGS: StoreSettings = {
@@ -565,41 +701,40 @@ export async function saveSettings(settings: StoreSettings): Promise<void> {
     }
   }
 
-  // 2. Sync with Supabase
+  // 2. Sync with Supabase (queue on failure)
   const userId = await getSupabaseUserId();
+  const settingsPayload: any = {
+    user_id: userId,
+    store_name: settings.storeName,
+    logo_url: settings.logoUrl || null,
+    address: settings.address,
+    phone: settings.phone,
+    cashier_name: settings.cashierName,
+    currency: settings.currency,
+    theme: settings.theme,
+    pin: settings.pin,
+    receipt_footer: settings.receiptFooter,
+    payment_recipients: settings.paymentRecipients || [],
+    tax_percent: settings.taxPercent ?? 10,
+  };
   if (userId) {
     try {
-      const payload: any = {
-        user_id: userId,
-        store_name: settings.storeName,
-        logo_url: settings.logoUrl || null,
-        address: settings.address,
-        phone: settings.phone,
-        cashier_name: settings.cashierName,
-        currency: settings.currency,
-        theme: settings.theme,
-        pin: settings.pin,
-        receipt_footer: settings.receiptFooter,
-        payment_recipients: settings.paymentRecipients || [],
-        tax_percent: settings.taxPercent ?? 10
-      };
-
-      const { error } = await supabase
-        .from('store_settings')
-        .upsert(payload, { onConflict: 'user_id' });
-
+      const { error } = await supabase.from('store_settings').upsert(settingsPayload, { onConflict: 'user_id' });
       if (error) {
-        console.warn('Failed to sync settings with Supabase (retrying without tax_percent):', error.message);
-        delete payload.tax_percent;
-        await supabase
-          .from('store_settings')
-          .upsert(payload, { onConflict: 'user_id' });
+        console.warn('Settings upsert failed, queued for retry:', error.message);
+        enqueueSync({ type: 'settings_upsert', payload: settingsPayload });
+      } else {
+        void flushSyncQueue();
       }
     } catch (err) {
-      console.warn('Failed to sync settings with Supabase:', err);
+      console.warn('Settings upsert threw, queued for retry:', err);
+      enqueueSync({ type: 'settings_upsert', payload: settingsPayload });
     }
+  } else {
+    enqueueSync({ type: 'settings_upsert', payload: settingsPayload });
   }
 }
+
 
 // RESET DATABASE
 export async function resetDatabase(): Promise<void> {
@@ -711,27 +846,31 @@ export async function saveExpense(expense: Expense): Promise<void> {
     }
   }
 
-  // 2. Sync with Supabase
+  // 2. Sync with Supabase (queue on failure)
   const userId = await getSupabaseUserId();
+  const expensePayload = {
+    id: expense.id,
+    user_id: userId,
+    date: expense.date,
+    amount: expense.amount || 0,
+    category: expense.category || 'Lainnya',
+    notes: expense.notes || '',
+  };
   if (userId) {
     try {
-      const { error } = await supabase
-        .from('expenses')
-        .upsert({
-          id: expense.id,
-          user_id: userId,
-          date: expense.date,
-          amount: expense.amount || 0,
-          category: expense.category || 'Lainnya',
-          notes: expense.notes || ''
-        }, { onConflict: 'id' });
-
+      const { error } = await supabase.from('expenses').upsert(expensePayload, { onConflict: 'id' });
       if (error) {
-        console.warn('Failed to sync expense with Supabase:', error.message);
+        console.warn('Expense upsert failed, queued for retry:', error.message);
+        enqueueSync({ type: 'expense_upsert', payload: expensePayload });
+      } else {
+        void flushSyncQueue();
       }
     } catch (err) {
-      console.warn('Failed to sync expense with Supabase:', err);
+      console.warn('Expense upsert threw, queued for retry:', err);
+      enqueueSync({ type: 'expense_upsert', payload: expensePayload });
     }
+  } else {
+    enqueueSync({ type: 'expense_upsert', payload: expensePayload });
   }
 }
 
@@ -754,21 +893,23 @@ export async function deleteExpense(id: string): Promise<void> {
     }
   }
 
-  // 2. Sync with Supabase
+  // 2. Sync with Supabase (queue on failure)
   const userId = await getSupabaseUserId();
   if (userId) {
     try {
-      const { error } = await supabase
-        .from('expenses')
-        .delete()
-        .eq('id', id)
-        .eq('user_id', userId);
-
+      const { error } = await supabase.from('expenses').delete().eq('id', id).eq('user_id', userId);
       if (error) {
-        console.warn('Failed to delete expense from Supabase:', error.message);
+        console.warn('Expense delete failed, queued for retry:', error.message);
+        enqueueSync({ type: 'expense_delete', id });
+      } else {
+        void flushSyncQueue();
       }
     } catch (err) {
-      console.warn('Failed to delete expense from Supabase:', err);
+      console.warn('Expense delete threw, queued for retry:', err);
+      enqueueSync({ type: 'expense_delete', id });
     }
+  } else {
+    enqueueSync({ type: 'expense_delete', id });
   }
 }
+
