@@ -178,14 +178,14 @@ function enqueueSync(op: SyncOp): void {
   const queue = readQueue();
   // Dedupe: for settings_upsert keep only latest; for _upsert with same id replace
   if (op.type === 'settings_upsert') {
-    const filtered = queue.filter((o) => o.type !== 'settings_upsert');
+    const filtered: SyncOp[] = queue.filter((o) => o.type !== 'settings_upsert');
     filtered.push(op);
     writeQueue(filtered);
     return;
   }
   if (op.type.endsWith('_upsert')) {
     const id = (op as any).payload?.id;
-    const filtered = queue.filter(
+    const filtered: SyncOp[] = queue.filter(
       (o) => !(o.type === op.type && (o as any).payload?.id === id),
     );
     filtered.push(op);
@@ -195,6 +195,7 @@ function enqueueSync(op: SyncOp): void {
   queue.push(op);
   writeQueue(queue);
 }
+
 
 let flushing = false;
 
