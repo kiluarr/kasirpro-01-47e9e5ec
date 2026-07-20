@@ -9,7 +9,7 @@ import {
   FolderOpen
 } from 'lucide-react';
 import { StoreSettings } from './types';
-import { getSettings, seedInitialProductsIfEmpty } from './lib/db';
+import { getSettings, seedInitialProductsIfEmpty, flushSyncQueue } from './lib/db';
 import BottomNav from './components/BottomNav';
 import BerandaView from './components/BerandaView';
 import KasirView from './components/KasirView';
