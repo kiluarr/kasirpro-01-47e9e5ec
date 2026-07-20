@@ -846,27 +846,31 @@ export async function saveExpense(expense: Expense): Promise<void> {
     }
   }
 
-  // 2. Sync with Supabase
+  // 2. Sync with Supabase (queue on failure)
   const userId = await getSupabaseUserId();
+  const expensePayload = {
+    id: expense.id,
+    user_id: userId,
+    date: expense.date,
+    amount: expense.amount || 0,
+    category: expense.category || 'Lainnya',
+    notes: expense.notes || '',
+  };
   if (userId) {
     try {
-      const { error } = await supabase
-        .from('expenses')
-        .upsert({
-          id: expense.id,
-          user_id: userId,
-          date: expense.date,
-          amount: expense.amount || 0,
-          category: expense.category || 'Lainnya',
-          notes: expense.notes || ''
-        }, { onConflict: 'id' });
-
+      const { error } = await supabase.from('expenses').upsert(expensePayload, { onConflict: 'id' });
       if (error) {
-        console.warn('Failed to sync expense with Supabase:', error.message);
+        console.warn('Expense upsert failed, queued for retry:', error.message);
+        enqueueSync({ type: 'expense_upsert', payload: expensePayload });
+      } else {
+        void flushSyncQueue();
       }
     } catch (err) {
-      console.warn('Failed to sync expense with Supabase:', err);
+      console.warn('Expense upsert threw, queued for retry:', err);
+      enqueueSync({ type: 'expense_upsert', payload: expensePayload });
     }
+  } else {
+    enqueueSync({ type: 'expense_upsert', payload: expensePayload });
   }
 }
 
@@ -889,21 +893,23 @@ export async function deleteExpense(id: string): Promise<void> {
     }
   }
 
-  // 2. Sync with Supabase
+  // 2. Sync with Supabase (queue on failure)
   const userId = await getSupabaseUserId();
   if (userId) {
     try {
-      const { error } = await supabase
-        .from('expenses')
-        .delete()
-        .eq('id', id)
-        .eq('user_id', userId);
-
+      const { error } = await supabase.from('expenses').delete().eq('id', id).eq('user_id', userId);
       if (error) {
-        console.warn('Failed to delete expense from Supabase:', error.message);
+        console.warn('Expense delete failed, queued for retry:', error.message);
+        enqueueSync({ type: 'expense_delete', id });
+      } else {
+        void flushSyncQueue();
       }
     } catch (err) {
-      console.warn('Failed to delete expense from Supabase:', err);
+      console.warn('Expense delete threw, queued for retry:', err);
+      enqueueSync({ type: 'expense_delete', id });
     }
+  } else {
+    enqueueSync({ type: 'expense_delete', id });
   }
 }
+
