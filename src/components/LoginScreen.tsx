@@ -172,7 +172,7 @@ export default function LoginScreen({ onLoginSuccess, theme, isRecoveryMode = fa
           </div>
           <div className="space-y-1">
             <h1 className="text-3xl font-black tracking-tight uppercase">
-              {isRecoveryMode ? 'Atur Ulang Sandi' : isForgotPassword ? 'Pulihkan Akun' : 'KasirPro Supabase'}
+              {isRecoveryMode ? 'Atur Ulang Sandi' : isForgotPassword ? 'Pulihkan Akun' : 'K'}
             </h1>
             <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
               {isRecoveryMode 
