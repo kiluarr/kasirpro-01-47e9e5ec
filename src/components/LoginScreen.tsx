@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase.ts';
-import { Store, LogIn, AlertCircle, Mail, Lock, UserPlus, ShieldAlert, Database, Settings, Key, Globe, Check, RefreshCw } from 'lucide-react';
+import { Store, LogIn, AlertCircle, Mail, Lock, UserPlus, ShieldAlert, Database, Settings, Key, Globe, Check, RefreshCw, Eye, EyeOff } from 'lucide-react';
 
 interface LoginScreenProps {
   onLoginSuccess: (user: any) => void;
