@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { StoreSettings } from './types';
 import { getSettings, seedInitialProductsIfEmpty, flushSyncQueue } from './lib/db';
+import { registerServiceWorker } from './lib/register-sw';
 import BottomNav from './components/BottomNav';
 import BerandaView from './components/BerandaView';
 import KasirView from './components/KasirView';
@@ -48,8 +49,9 @@ export default function App() {
     setIsProductCrudOpen(false);
   }, [activeTab]);
 
-  // Splash screen timeout
+  // Splash screen timeout + service worker registration (offline app shell)
   useEffect(() => {
+    registerServiceWorker();
     const timer = setTimeout(() => {
       setShowSplash(false);
     }, 2000); // 2 seconds splash screen
@@ -70,11 +72,13 @@ export default function App() {
       setIsRecoveringPassword(true);
     }
 
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      setCurrentUser(user);
+    // Use getSession() so the app opens instantly even when offline —
+    // it reads the cached session from localStorage without hitting the network.
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setCurrentUser(session?.user ?? null);
       setAuthLoading(false);
     }).catch((err) => {
-      console.warn('Failed to retrieve user from Supabase:', err);
+      console.warn('Failed to retrieve session from Supabase:', err);
       setAuthLoading(false);
     });
 
