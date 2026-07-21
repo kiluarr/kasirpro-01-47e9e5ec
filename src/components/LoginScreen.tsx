@@ -179,7 +179,7 @@ export default function LoginScreen({ onLoginSuccess, theme, isRecoveryMode = fa
                 ? 'Buat kata sandi baru yang aman untuk akun Anda' 
                 : isForgotPassword 
                   ? 'Masukkan email untuk menerima tautan reset kata sandi' 
-                  : 'Sistem POS Cloud Handal Berbasis Supabase Client-Side'}
+                  : ''}
             </p>
           </div>
         </div>
