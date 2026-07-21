@@ -379,18 +379,26 @@ export default function LoginScreen({ onLoginSuccess, theme, isRecoveryMode = fa
                   <Lock className="w-4 h-4" />
                 </span>
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   disabled={loading}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className={`w-full pl-10 pr-4 py-3 rounded-xl text-xs font-medium border focus:outline-none focus:ring-2 focus:ring-emerald-500/30 transition-all ${
+                  className={`w-full pl-10 pr-11 py-3 rounded-xl text-xs font-medium border focus:outline-none focus:ring-2 focus:ring-emerald-500/30 transition-all ${
                     isLight 
                       ? 'bg-slate-50 border-slate-200 text-slate-900 focus:border-slate-400' 
                       : 'bg-slate-950 border-slate-800 text-white focus:border-slate-600'
                   }`}
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-emerald-500 focus:outline-none"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 
