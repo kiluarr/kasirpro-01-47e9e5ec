@@ -18,6 +18,8 @@ export default function LoginScreen({ onLoginSuccess, theme, isRecoveryMode = fa
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
 
   const isLight = theme === 'light';
 
