@@ -89,6 +89,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "twitter:description", content: "Aplikasi kasir POS profesional untuk toko dan usaha kecil menengah." },
       { property: "og:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/43e3eab7-3044-4e22-b30f-ca39437f370d" },
       { name: "twitter:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/43e3eab7-3044-4e22-b30f-ca39437f370d" },
+      { name: "theme-color", content: "#0A4174" },
+
     ],
     links: [
       {
