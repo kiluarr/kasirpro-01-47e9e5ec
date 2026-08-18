@@ -196,6 +196,7 @@ export default function KasirView({ settings }: KasirViewProps) {
     const transaction: Transaction = {
       id: `tx-${Date.now()}`,
       invoiceNumber: invoiceNo,
+      queueNumber: nextQueueNumber(now),
       date: now.toISOString(),
       items: transactionItems,
       subtotal: cartSubtotal,

@@ -453,6 +453,7 @@ export async function getAllTransactions(): Promise<Transaction[]> {
         const mappedTxs: Transaction[] = data.map((item: any) => ({
           id: item.id,
           invoiceNumber: item.invoice_number ?? item.invoiceNumber,
+          queueNumber: item.queue_number ?? item.queueNumber ?? undefined,
           date: item.date,
           items: item.items,
           subtotal: Number(item.subtotal ?? 0),
@@ -534,6 +535,7 @@ export async function saveTransaction(transaction: Transaction): Promise<void> {
     id: transaction.id,
     user_id: userId,
     invoice_number: transaction.invoiceNumber,
+    queue_number: transaction.queueNumber ?? null,
     date: transaction.date,
     items: transaction.items,
     subtotal: transaction.subtotal || 0,
