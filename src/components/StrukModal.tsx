@@ -385,6 +385,34 @@ ${settings.receiptFooter || 'Terima Kasih!'}`;
     }
   };
 
+  const handleBluetoothPrint = async () => {
+    if (!isBluetoothPrintSupported()) {
+      alert(
+        'Browser ini tidak mendukung koneksi Bluetooth langsung.\n\nGunakan Chrome di Android, atau tekan "Salin Struk Teks" lalu tempel di aplikasi printer Bluetooth Anda.'
+      );
+      return;
+    }
+    setBtPrinting(true);
+    try {
+      if (!getConnectedPrinterName()) {
+        const name = await connectPrinter();
+        setBtPrinterName(name);
+      }
+      // ESC/POS printers expect plain ASCII text (no markdown asterisks)
+      await printReceiptText(getReceiptText().replace(/\*/g, ''));
+      setBtPrinterName(getConnectedPrinterName());
+    } catch (err: any) {
+      console.error(err);
+      if (err?.name !== 'NotFoundError') {
+        alert(`Gagal mencetak: ${err?.message || 'Periksa printer Bluetooth Anda dan coba lagi.'}`);
+      }
+    } finally {
+      setBtPrinting(false);
+    }
+  };
+
+
+
   const formattedDate = new Date(transaction.date).toLocaleDateString('id-ID', {
     day: '2-digit',
     month: '2-digit',
