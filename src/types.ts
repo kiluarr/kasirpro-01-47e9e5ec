@@ -29,6 +29,7 @@ export interface TransactionItem {
 export interface Transaction {
   id: string;
   invoiceNumber: string;
+  queueNumber?: number;
   date: string; // ISO String
   items: TransactionItem[];
   subtotal: number;

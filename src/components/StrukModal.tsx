@@ -312,7 +312,7 @@ export default function StrukModal({ transaction, settings, onClose }: StrukModa
           });
         } else {
           // Fallback copying invoice info
-          const textToCopy = `*${settings.storeName}*\n${settings.address}\n\nNo: ${transaction.invoiceNumber}\nKasir: ${transaction.cashierName}\nTgl: ${new Date(transaction.date).toLocaleString('id-ID')}\n\nTotal: ${formatNum(transaction.total)}\nMetode: ${transaction.paymentMethod}\n\nTerima kasih!`;
+          const textToCopy = `*${settings.storeName}*\n${settings.address}\n\n${transaction.queueNumber != null ? `Antrian: ${String(transaction.queueNumber).padStart(3, '0')}\n` : ''}No: ${transaction.invoiceNumber}\nKasir: ${transaction.cashierName}\nTgl: ${new Date(transaction.date).toLocaleString('id-ID')}\n\nTotal: ${formatNum(transaction.total)}\nMetode: ${transaction.paymentMethod}\n\nTerima kasih!`;
           await navigator.clipboard.writeText(textToCopy);
           alert('Detail struk telah disalin ke papan klip karena browser tidak mendukung pembagian langsung.');
         }
@@ -342,7 +342,7 @@ export default function StrukModal({ transaction, settings, onClose }: StrukModa
 ${settings.address}
 ${settings.phone ? `WA: ${settings.phone}` : ''}
 ${divider}
-No: ${transaction.invoiceNumber}
+${transaction.queueNumber != null ? `Antrian: ${String(transaction.queueNumber).padStart(3, '0')}\n` : ''}No: ${transaction.invoiceNumber}
 Tgl: ${formattedDate} ${formattedTime}
 Kasir: ${transaction.cashierName}
 Metode: ${transaction.paymentMethod}
@@ -436,6 +436,15 @@ ${settings.receiptFooter || 'Terima Kasih!'}`;
             </div>
 
             <div className="border-t border-dashed my-3" style={{ borderColor: '#9ca3af' }}></div>
+
+            {transaction.queueNumber != null && (
+              <div className="text-center mb-3">
+                <p className="text-[9px] tracking-widest" style={{ color: '#4b5563' }}>NOMOR ANTRIAN</p>
+                <p className="text-3xl font-black leading-none" style={{ color: '#000000' }}>
+                  {String(transaction.queueNumber).padStart(3, '0')}
+                </p>
+              </div>
+            )}
 
             <div className="space-y-0.5" style={{ color: '#374151' }}>
               <div className="flex justify-between">

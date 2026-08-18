@@ -20,6 +20,7 @@ import confetti from 'canvas-confetti';
 import { Product, CartItem, PaymentMethod, Transaction, StoreSettings } from '../types';
 import { getAllProducts, saveProduct, saveTransaction } from '../lib/db';
 import StrukModal from './StrukModal';
+import { nextQueueNumber } from '../lib/queue-number';
 
 interface KasirViewProps {
   settings: StoreSettings;
@@ -196,6 +197,7 @@ export default function KasirView({ settings }: KasirViewProps) {
     const transaction: Transaction = {
       id: `tx-${Date.now()}`,
       invoiceNumber: invoiceNo,
+      queueNumber: nextQueueNumber(now),
       date: now.toISOString(),
       items: transactionItems,
       subtotal: cartSubtotal,
