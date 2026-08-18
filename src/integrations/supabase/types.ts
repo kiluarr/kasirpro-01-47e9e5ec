@@ -151,6 +151,7 @@ export type Database = {
           payment_amount: number
           payment_method: string
           payment_recipient: Json | null
+          queue_number: number | null
           subtotal: number
           tax: number
           total: number
@@ -169,6 +170,7 @@ export type Database = {
           payment_amount?: number
           payment_method?: string
           payment_recipient?: Json | null
+          queue_number?: number | null
           subtotal?: number
           tax?: number
           total?: number
@@ -187,6 +189,7 @@ export type Database = {
           payment_amount?: number
           payment_method?: string
           payment_recipient?: Json | null
+          queue_number?: number | null
           subtotal?: number
           tax?: number
           total?: number
