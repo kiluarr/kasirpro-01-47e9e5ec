@@ -2,7 +2,14 @@ import { useRef, useState } from 'react';
 import { X, Printer, Download, Share2, FileSpreadsheet, Copy, MessageCircle } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
+import { Bluetooth } from 'lucide-react';
 import { Transaction, StoreSettings } from '../types';
+import {
+  isBluetoothPrintSupported,
+  connectPrinter,
+  printReceiptText,
+  getConnectedPrinterName,
+} from '../lib/bluetooth-printer';
 
 interface StrukModalProps {
   transaction: Transaction;
@@ -14,6 +21,8 @@ export default function StrukModal({ transaction, settings, onClose }: StrukModa
   const receiptRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(false);
   const [generatedImg, setGeneratedImg] = useState<string | null>(null);
+  const [btPrinting, setBtPrinting] = useState(false);
+  const [btPrinterName, setBtPrinterName] = useState<string | null>(null);
 
   // Formatting currency
   const formatNum = (num: number) => {
@@ -385,6 +394,34 @@ ${settings.receiptFooter || 'Terima Kasih!'}`;
     }
   };
 
+  const handleBluetoothPrint = async () => {
+    if (!isBluetoothPrintSupported()) {
+      alert(
+        'Browser ini tidak mendukung koneksi Bluetooth langsung.\n\nGunakan Chrome di Android, atau tekan "Salin Struk Teks" lalu tempel di aplikasi printer Bluetooth Anda.'
+      );
+      return;
+    }
+    setBtPrinting(true);
+    try {
+      if (!getConnectedPrinterName()) {
+        const name = await connectPrinter();
+        setBtPrinterName(name);
+      }
+      // ESC/POS printers expect plain ASCII text (no markdown asterisks)
+      await printReceiptText(getReceiptText().replace(/\*/g, ''));
+      setBtPrinterName(getConnectedPrinterName());
+    } catch (err: any) {
+      console.error(err);
+      if (err?.name !== 'NotFoundError') {
+        alert(`Gagal mencetak: ${err?.message || 'Periksa printer Bluetooth Anda dan coba lagi.'}`);
+      }
+    } finally {
+      setBtPrinting(false);
+    }
+  };
+
+
+
   const formattedDate = new Date(transaction.date).toLocaleDateString('id-ID', {
     day: '2-digit',
     month: '2-digit',
@@ -542,6 +579,20 @@ ${settings.receiptFooter || 'Terima Kasih!'}`;
           >
             <MessageCircle className="w-5 h-5 text-emerald-100 fill-emerald-100/10" />
             Kirim Struk ke WhatsApp
+          </button>
+
+          {/* Bluetooth thermal printer */}
+          <button
+            onClick={handleBluetoothPrint}
+            disabled={btPrinting}
+            className="w-full flex items-center justify-center gap-2 py-2.5 bg-sky-600 hover:bg-sky-500 active:bg-sky-700 text-white rounded-xl font-bold transition-colors cursor-pointer text-xs shadow-lg shadow-sky-950/40 disabled:opacity-60"
+          >
+            <Bluetooth className="w-4 h-4" />
+            {btPrinting
+              ? 'Menghubungkan / Mencetak...'
+              : btPrinterName
+                ? `Cetak ke ${btPrinterName}`
+                : 'Cetak ke Printer Bluetooth'}
           </button>
 
           {/* Secondary Action: Copy Text for Bluetooth Printers */}
